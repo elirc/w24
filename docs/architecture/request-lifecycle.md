@@ -1,12 +1,12 @@
 # Request Lifecycle
 
 Request: Create a new draft version for an existing config
-1. `src/app/api/feature-configs/[featureConfigId]/versions/route.ts` — `POST()` receives the request and reads the JSON body.
-2. `src/lib/http/route-guard.ts` — `requireActorWithPermission()` resolves the actor and enforces `versions:create`.
-3. `src/lib/auth/session.ts` — `resolveRequestActor()` maps `x-demo-actor-id` or `asActorId` to an `Actor`.
+1. `src/app/api/feature-configs/[featureConfigId]/versions/route.ts` — `POST()` receives the request.
+2. `src/lib/http/route-guard.ts` — `requireActorWithPermission()` resolves the actor and enforces `versions:create` (route line 22) before the body is read (line 23).
+3. `src/lib/auth/session.ts` — `resolveRequestActor()` maps `x-demo-actor-id`, then `asActorId`, then the `actor-admin` default to an `Actor`.
 4. `src/lib/auth/permissions.ts` — `assertPermission()` verifies the actor can create versions.
-5. `src/services/feature-config-service.ts` — `createVersion()` owns the business flow and chooses the next version number.
-6. `src/lib/validation/feature-config-schemas.ts` — `createVersionSchema.parse()` validates the change summary and structured JSON document.
+5. `src/services/feature-config-service.ts` — `createVersion()` re-checks `versions:create` (line 119), confirms the config exists (line 120), and owns the business flow.
+6. `src/lib/validation/feature-config-schemas.ts` — `createVersionSchema.parse()` validates the change summary and structured JSON document (service line 121); malformed JSON from `request.json()` has already become a `400` via `mapDomainError()`'s `SyntaxError` branch.
 7. `src/repositories/feature-config-repository.ts` — `listVersionsForConfig()` finds the current highest version number.
 8. `src/repositories/feature-config-repository.ts` — `createVersion()` persists the new draft version into the mock store.
 9. `src/services/audit-service.ts` — `record()` writes a `VERSION_CREATED` audit event.
@@ -23,9 +23,11 @@ Request: Publish a draft version to become the new active rollout
 7. `src/repositories/feature-config-repository.ts` — `updateVersion()` marks the previous active version as `ROLLED_BACK`.
 8. `src/repositories/feature-config-repository.ts` — `updateVersion()` marks the target version as `ACTIVE`.
 9. `src/repositories/feature-config-repository.ts` — `updateConfig()` repoints `activeVersionId` on the parent config.
-10. `src/lib/cache/config-cache.ts` — `invalidateFeatureCache()` clears the cached active snapshot.
-11. `src/services/audit-service.ts` — `record()` creates the publish audit event.
+10. `src/services/audit-service.ts` — `record()` creates the publish audit event. Steps 7-10 all run inside `withMockTransaction()` (`src/services/feature-config-service.ts:163-194`), so an audit failure restores the previous mock database.
+11. `src/lib/cache/config-cache.ts` — `invalidateFeatureCache()` clears the cached active snapshot only after the transaction returns (service line 195); invalidating earlier would let a reader re-cache state that then rolls back.
 12. Returns `200` with the newly active `FeatureConfigVersion`.
+
+Note for steps 1-4 of every flow: `createVersion()` and `createConfig()` do not use `withMockTransaction()`, so unlike publish and rollback, a failure in their audit write leaves the new record in place.
 
 Request: Debug why a live rule matched
 1. `src/app/api/feature-configs/[featureConfigId]/evaluate/route.ts` — `POST()` receives the simulated evaluation context.

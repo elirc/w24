@@ -21,6 +21,6 @@ Top-level layers:
 - `prisma/`
   `prisma/schema.prisma` shows the intended PostgreSQL model for a real deployment even though the current runtime uses mock data per the project constraint.
 - `tests/`
-  `tests/feature-platform.test.ts` contains the targeted learning tests for auth rejection, validation failure, invalid state transition, and repository scoping.
+  `tests/feature-platform.test.ts` contains ten targeted tests (auth rejection at the route and the service, validation failures, invalid rollback target, repository scoping, permission-map audit projection, publish rollback on audit failure, safe error envelopes, malformed JSON). `src/lib/auth/security-boundary.test.ts` adds two more (fail-closed unknown role, permission at the evaluation service entry). `npm test` runs both files.
 
 The important architectural shape is request flow, not folder count: route handlers stay thin, validation happens at the boundary, services own business rules, repositories own data access, and the evaluator stays pure enough to explain why a rule matched.

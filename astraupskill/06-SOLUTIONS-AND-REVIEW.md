@@ -12,6 +12,36 @@ The error solution distinguishes known failures from unexpected ones. [api-respo
 
 Review practice: mark each statement as proven, inferred, or untested. “Audit failure leaves mock state unchanged” is proven by the test. “Two workers cannot publish concurrently” is untested because there is no database or process lock. “Suspense fallback prevents startup streaming failure” is supported by the source/build path, while browser interaction needs a browser check. The honest limit is part of a high-quality review, not an apology.
 
+## Senior-review findings outside the fixed paths
+
+Found by reading the code during the documentation refinement; none of these were executed.
+
+1. **Anonymous requests are PLATFORM_ADMIN.** `resolveRequestActor` falls back to `"actor-admin"`
+   when neither the `x-demo-actor-id` header nor the `asActorId` query parameter is present
+   (`src/lib/auth/session.ts:24`). A plain `curl -X POST .../publish` with no identity at all passes
+   every permission check. The browser hook makes the same choice (`src/hooks/use-actor-id.ts:7`).
+   For a demo the switcher is fine; the fallback should be "unauthenticated" (`throw`), not the most
+   privileged actor. Classify: **proven by reading**, **untested**.
+2. **Identity from a query string.** `asActorId` (`session.ts:23`) lets any link carry an identity,
+   which ends up in browser history, logs and `Referer` headers.
+3. **Create paths are not transactional.** `createConfig` and `createVersion` write the record and
+   then the audit entry without `withMockTransaction` (`src/services/feature-config-service.ts:105-113`
+   and `:139-147`). Inject the same audit failure used for publish and the record stays while the
+   audit is missing — the opposite of the publish guarantee.
+4. **Check-then-create on config keys.** `createConfig` checks `getByKey` (line 88) and then
+   inserts (line 105). In this single-threaded mock that is safe; with a real database it needs the
+   unique constraint the Prisma schema already declares (`prisma/schema.prisma:53`) and a mapped
+   conflict error.
+5. **Rollback to the current version is allowed.** `rollbackVersion` rejects only DRAFT targets
+   (lines 205-207), so rolling back to the version that is already ACTIVE marks it ROLLED_BACK and
+   creates an identical new ACTIVE clone — a no-op that reshuffles rollout cohorts because the
+   bucket hashes the version id (`src/lib/runtime/evaluator.ts:47-56`).
+6. **Fixed conflict message.** `mapDomainError` answers every `CONFLICT:` error with "A config with
+   that key already exists." (`src/lib/http/api-response.ts:47-49`), so any future conflict type
+   will be mislabelled.
+7. **Actor directory exposed.** `GET /api/feature-configs` returns every actor's name, email and
+   role to any `configs:read` caller (`src/app/api/feature-configs/route.ts:20-23`).
+
 ## What the "transaction" actually is
 
 Before reviewing anyone's transaction solution, read the thing being reviewed: `src/lib/data/mock-db.ts:228`. It clones the whole mock database, restores the previous one on a throw, and rejects a callback that returns a promise — which is the source of the "callback must be synchronous" rule.

@@ -12,9 +12,12 @@ Key places to start:
 - `docs/architecture/request-lifecycle.md` for end-to-end traces
 - `docs/learning/guided-reading-path.md` for an ordered code-reading plan
 
-Verification completed in this workspace:
+Checks available from the project root:
 
-- `npx tsc --noEmit`
+- `npm test` — runs `tests/feature-platform.test.ts` and `src/lib/auth/security-boundary.test.ts` with Node's test runner through `tsx` (`package.json:9`); 12 tests in two files.
 - `npm run lint`
+- `npx tsc --noEmit`
 
-The tests in `tests/feature-platform.test.ts` were written and typechecked, but I did not run a dedicated test runner because this learning-mode project intentionally avoids adding more install/setup requirements.
+The dates, exit codes and test counts of past runs are recorded in `astraupskill/VERIFICATION.md`; this README does not repeat them, because they describe specific runs rather than the current tree.
+
+Identity is simulated: requests name their actor with an `x-demo-actor-id` header or an `asActorId` query parameter, and a request with neither is treated as `actor-admin` (`src/lib/auth/session.ts:24`). Do not expose this app outside a local machine.

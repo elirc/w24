@@ -1,6 +1,8 @@
 # Auth And Permissions
 
-Auth is intentionally explicit and lightweight in this codebase. Every API route resolves the acting user through `resolveRequestActor()` in `src/lib/auth/session.ts`, which reads `x-demo-actor-id` first and then falls back to the `asActorId` query string.
+Auth is intentionally explicit and lightweight in this codebase. Every API route resolves the acting user through `resolveRequestActor()` in `src/lib/auth/session.ts`, which reads `x-demo-actor-id` first, then the `asActorId` query string, and finally falls back to `"actor-admin"` (line 24). That last fallback means a request carrying no identity at all is treated as the `PLATFORM_ADMIN` seed actor; an unknown id, by contrast, throws `UNAUTHENTICATED:` and becomes a `401`. Nothing here is real authentication — any caller can name any actor.
+
+Services repeat the permission check at their entry points (`assertPermission()` as the first line of `createConfig()`, `createVersion()`, `publishVersion()`, `rollbackVersion()` and `debugEvaluate()`), so a caller that imports a service directly cannot skip the route guard. `src/lib/auth/security-boundary.test.ts` exercises that for `debugEvaluate()`.
 
 Permissions are centralized in `src/lib/auth/permissions.ts`. The `rolePermissions` map declares what each role can do, `hasPermission()` answers read-only checks, and `assertPermission()` throws the error that becomes a `403` in `src/lib/http/api-response.ts`.
 
